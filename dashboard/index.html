@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Devin Orchestrator · Superset Remediation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0a0c0f;
+    --surface:  #111418;
+    --border:   #1e2329;
+    --border2:  #2a3040;
+    --text:     #c9d1d9;
+    --muted:    #586069;
+    --accent:   #58a6ff;
+    --green:    #3fb950;
+    --yellow:   #d29922;
+    --red:      #f85149;
+    --purple:   #bc8cff;
+    --mono:     'IBM Plex Mono', monospace;
+    --sans:     'IBM Plex Sans', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+
+  /* ── Header ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    z-index: 10;
+  }
+
+  .logo {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+    letter-spacing: 0.04em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  .header-right { display: flex; gap: 12px; align-items: center; }
+
+  .btn {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 4px;
+    border: 1px solid var(--border2);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color .15s, color .15s;
+    letter-spacing: 0.02em;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+  .btn.primary:hover { background: #79b8ff; border-color: #79b8ff; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  .refresh-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* ── Layout ── */
+  main { padding: 32px; max-width: 1280px; margin: 0 auto; }
+
+  /* ── Stats row ── */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 32px; }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px 24px;
+    position: relative;
+    overflow: hidden;
+  }
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .stat-card.blue::before  { background: var(--accent); }
+  .stat-card.green::before { background: var(--green); }
+  .stat-card.red::before   { background: var(--red); }
+  .stat-card.yellow::before{ background: var(--yellow); }
+
+  .stat-label { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 8px; }
+  .stat-value { font-family: var(--mono); font-size: 36px; font-weight: 600; line-height: 1; }
+  .stat-card.blue  .stat-value { color: var(--accent); }
+  .stat-card.green .stat-value { color: var(--green); }
+  .stat-card.red   .stat-value { color: var(--red); }
+  .stat-card.yellow .stat-value { color: var(--yellow); }
+  .stat-sub { font-size: 12px; color: var(--muted); margin-top: 6px; font-family: var(--mono); }
+
+  /* ── Section header ── */
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .section-title {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .1em;
+  }
+  .section-line { flex: 1; height: 1px; background: var(--border); }
+
+  /* ── Session table ── */
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 32px;
+  }
+
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    text-align: left;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,.02);
+  }
+  td {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 12px;
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(88,166,255,.03); }
+
+  /* ── Badges ── */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 9px;
+    border-radius: 3px;
+    letter-spacing: .03em;
+  }
+  .badge-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+  .badge.running  { background: rgba(88,166,255,.12); color: var(--accent); }
+  .badge.running .badge-dot { background: var(--accent); animation: pulse 1.2s infinite; }
+  .badge.finished { background: rgba(63,185,80,.12);  color: var(--green); }
+  .badge.finished .badge-dot { background: var(--green); }
+  .badge.failed   { background: rgba(248,81,73,.12);  color: var(--red); }
+  .badge.failed .badge-dot   { background: var(--red); }
+  .badge.timeout  { background: rgba(210,153,34,.12); color: var(--yellow); }
+  .badge.timeout .badge-dot  { background: var(--yellow); }
+
+  .type-audit { color: var(--purple); }
+  .type-fix   { color: var(--accent); }
+
+  .session-id { color: var(--muted); font-size: 11px; }
+  .issue-num  { color: var(--yellow); }
+
+  /* ── Duration ── */
+  .duration { color: var(--muted); }
+
+  /* ── Empty state ── */
+  .empty {
+    text-align: center;
+    padding: 64px 32px;
+    font-family: var(--mono);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .empty-icon { font-size: 32px; margin-bottom: 12px; opacity: .4; }
+  .empty-text { margin-bottom: 20px; line-height: 1.8; }
+
+  /* ── Log drawer ── */
+  .log-row { display: none; }
+  .log-row.open { display: table-row; }
+  .log-cell {
+    background: rgba(0,0,0,.3);
+    padding: 16px 24px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    white-space: pre-wrap;
+    word-break: break-all;
+    border-bottom: 1px solid var(--border);
+    max-height: 160px;
+    overflow-y: auto;
+  }
+  .expand-btn { cursor: pointer; color: var(--muted); background: none; border: none; font-family: var(--mono); font-size: 11px; }
+  .expand-btn:hover { color: var(--accent); }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    padding: 12px 20px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity .2s, transform .2s;
+    z-index: 100;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    main { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span class="logo-dot"></span>
+    devin-orchestrator
+    <span style="color:var(--muted);font-weight:400">/ superset-remediation</span>
+  </div>
+  <div class="header-right">
+    <span class="refresh-label" id="last-refresh">—</span>
+    <button class="btn" onclick="load()">↻ refresh</button>
+    <!-- <button class="btn primary" id="audit-btn" onclick="triggerAudit()">▶ run audit</button> -->
+  </div>
+</header>
+
+<main>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat-card blue">
+      <div class="stat-label">Total sessions</div>
+      <div class="stat-value" id="s-total">—</div>
+      <div class="stat-sub" id="s-running-sub">— running</div>
+    </div>
+    <div class="stat-card green">
+      <div class="stat-label">Succeeded</div>
+      <div class="stat-value" id="s-success">—</div>
+      <div class="stat-sub" id="s-rate">—% success rate</div>
+    </div>
+    <div class="stat-card red">
+      <div class="stat-label">Failed / timeout</div>
+      <div class="stat-value" id="s-failed">—</div>
+      <div class="stat-sub" id="s-failed-sub">issues need review</div>
+    </div>
+    <div class="stat-card yellow">
+      <div class="stat-label">Avg remediation</div>
+      <div class="stat-value" id="s-avg">—</div>
+      <div class="stat-sub">minutes per fix</div>
+    </div>
+  </div>
+
+  <!-- Sessions table -->
+  <div class="section-header">
+    <span class="section-title">Session log</span>
+    <div class="section-line"></div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Issue</th>
+          <th>Session ID</th>
+          <th>Status</th>
+          <th>Duration</th>
+          <th>Started</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="session-body">
+        <tr><td colspan="7"><div class="empty">
+          <div class="empty-icon">◌</div>
+          <div class="empty-text">No sessions yet.<br>Run an audit or open an issue to get started.</div>
+        </div></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</main>
+
+<div id="toast"></div>
+
+<script>
+let sessions = [];
+
+async function load() {
+  try {
+    const r = await fetch('/sessions');
+    sessions = await r.json();
+    render(sessions);
+    document.getElementById('last-refresh').textContent =
+      'updated ' + new Date().toLocaleTimeString();
+  } catch(e) {
+    toast('Failed to load sessions', true);
+  }
+}
+
+function render(data) {
+  // Stats
+  const total   = data.length;
+  const running = data.filter(s => s.status === 'running').length;
+  const success = data.filter(s => s.status === 'finished').length;
+  const failed  = data.filter(s => ['failed','timeout','error'].includes(s.status)).length;
+  const done    = data.filter(s => s.finished_at);
+  const avgMin  = done.length
+    ? (done.reduce((a,s) => a + (s.finished_at - s.started_at), 0) / done.length / 60).toFixed(1)
+    : '—';
+  const rate    = total ? Math.round(success / total * 100) : 0;
+
+  document.getElementById('s-total').textContent    = total || '0';
+  document.getElementById('s-running-sub').textContent = running + ' running';
+  document.getElementById('s-success').textContent  = success;
+  document.getElementById('s-rate').textContent     = rate + '% success rate';
+  document.getElementById('s-failed').textContent   = failed;
+  document.getElementById('s-avg').textContent      = avgMin;
+
+  // Table
+  const tbody = document.getElementById('session-body');
+  if (!data.length) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty">
+      <div class="empty-icon">◌</div>
+      <div class="empty-text">No sessions yet.<br>Run an audit or open an issue to get started.</div>
+    </div></td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = data.map((s, i) => {
+    const dur = s.finished_at
+      ? ((s.finished_at - s.started_at) / 60).toFixed(1) + ' min'
+      : s.status === 'running' ? elapsed(s.started_at) : '—';
+    const started = new Date(s.started_at * 1000).toLocaleString();
+    const issueStr = s.issue_number ? `<span class="issue-num">#${s.issue_number}</span> ` : '';
+
+    return `
+    <tr>
+      <td><span class="type-fix">fix</span></td>
+      <td>${issueStr}${s.issue_title || '—'}</td>
+      <td><span class="session-id">${s.id.slice(0,16)}…</span></td>
+      <td>${badge(s.status)}</td>
+      <td><span class="duration">${dur}</span></td>
+      <td style="color:var(--muted)">${started}</td>
+      <td></td>
+    </tr>`;
+  }).join('');
+}
+
+function badge(status) {
+  const map = { running:'running', finished:'finished', failed:'failed', timeout:'timeout', error:'failed' };
+  const cls = map[status] || 'timeout';
+  return `<span class="badge ${cls}"><span class="badge-dot"></span>${status}</span>`;
+}
+
+function elapsed(started) {
+  const mins = ((Date.now()/1000 - started) / 60).toFixed(1);
+  return `${mins} min…`;
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function toggleLog(i) {
+  const row = document.getElementById('log-' + i);
+  row.classList.toggle('open');
+}
+
+// async function triggerAudit() {
+//   const btn = document.getElementById('audit-btn');
+//   btn.disabled = true;
+//   btn.textContent = '⏳ starting…';
+//   try {
+//     const r = await fetch('/audit', { method: 'POST' });
+//     if (r.ok) {
+//       toast('Audit session started — Devin is scanning the repo');
+//       setTimeout(load, 2000);
+//     } else {
+//       toast('Failed to start audit: ' + r.status, true);
+//     }
+//   } catch(e) {
+//     toast('Network error', true);
+//   } finally {
+//     btn.disabled = false;
+//     btn.textContent = '▶ run audit';
+//   }
+// }
+
+function toast(msg, err = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderColor = err ? 'var(--red)' : 'var(--green)';
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+// Auto-refresh every 20s
+load();
+setInterval(load, 20000);
+</script>
+</body>
+</html>
