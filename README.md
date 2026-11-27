@@ -14,7 +14,7 @@ When a GitHub issue is opened, the orchestrator spawns a Devin session that read
 GitHub issue opened
         │
         ▼
-FastAPI orchestrator (Docker)
+FastAPI orchestrator 
   ├─ POST /webhook/github   — receives GitHub webhook
   ├─ POST /fix/{issue}      — manually trigger a fix for an existing issue
   └─ GET  /sessions         — observability API
