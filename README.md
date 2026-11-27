@@ -2,7 +2,7 @@
 
 An event-driven automation that uses the [Devin API](https://docs.devin.ai/api-reference/overview) to automatically fix GitHub issues in a repository by opening pull requests.
 
-Built for the Cognition take-home challenge. Targets a fork of [apache/superset](https://github.com/apache/superset).
+Targets a fork of [apache/superset](https://github.com/apache/superset).
 
 ---
 
