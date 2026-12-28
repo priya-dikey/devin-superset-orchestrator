@@ -253,10 +253,8 @@ session stores the version it used.
 
 ## Known limitations
 
-- **No authentication on `/fix`, `/tasks`, `/sessions` or the dashboard.** Anyone who can reach the service can start Devin sessions and read issue data. Put these behind authentication or an internal network.
 - **The PR author is not checked.** Any open PR whose body references `#<n>` marks issue `<n>` as finished, including PRs from forks.
 - **GitHub API calls are anonymous.** They are limited to 60 per hour and cannot read a private repository.
 - **Status is polled, not pushed.** Each active issue makes about 2 API calls every `POLL_INTERVAL_SECONDS`.
 - **Background work is in memory.** After a restart, active issues are marked `interrupted` and must be retried with `POST /fix/{n}`.
 - **The dashboard shows sessions only**, not the per-issue data from `/tasks`. Issue titles are inserted into the page without HTML escaping.
-- **Devin v1 API.** This version is deprecated. The `idempotency_key` field is taken from Devin's documentation and has not been tested against the live API.
