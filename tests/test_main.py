@@ -1,24 +1,8 @@
 import pytest
-from unittest.mock import AsyncMock, patch, MagicMock
-from httpx import AsyncClient, ASGITransport
+from unittest.mock import AsyncMock, patch
+
 import app.main as main_module
-
-
-@pytest.fixture(autouse=True)
-def use_memory_db(monkeypatch):
-    monkeypatch.setattr(main_module, "DB_PATH", ":memory:")
-
-
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
-
-
-@pytest.fixture
-async def ac():
-    from app.main import app
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        yield client
+from tests.conftest import REPO, SECRET, FakeAPIs, issue_payload, post_webhook
 
 
 @pytest.mark.anyio
@@ -29,55 +13,95 @@ async def test_health(ac):
 
 
 @pytest.mark.anyio
-async def test_sessions_empty(ac):
-    r = await ac.get("/sessions")
-    assert r.status_code == 200
-    assert r.json() == []
+async def test_sessions_and_tasks_empty(ac):
+    assert (await ac.get("/sessions")).json() == []
+    assert (await ac.get("/tasks")).json() == []
 
 
 @pytest.mark.anyio
-async def test_webhook_non_issue_event_ignored(ac):
-    r = await ac.post(
-        "/webhook/github",
-        json={"action": "opened"},
-        headers={"X-GitHub-Event": "pull_request"},
-    )
+async def test_refuses_to_start_without_secret(monkeypatch):
+    monkeypatch.setattr(main_module, "GITHUB_WEBHOOK_SECRET", "")
+    with pytest.raises(RuntimeError, match="GITHUB_WEBHOOK_SECRET"):
+        async with main_module.app.router.lifespan_context(main_module.app):
+            pass
+
+
+# ---- HMAC ---------------------------------------------------------------
+
+@pytest.mark.anyio
+async def test_webhook_without_signature_rejected(ac):
+    with patch("app.main.run_issue", new=AsyncMock()) as run:
+        r = await post_webhook(ac, issue_payload(), secret=None)
+    assert r.status_code == 401
+    run.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_webhook_with_wrong_secret_rejected(ac):
+    with patch("app.main.run_issue", new=AsyncMock()) as run:
+        r = await post_webhook(ac, issue_payload(), secret="wrong-secret")
+    assert r.status_code == 401
+    run.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_webhook_with_changed_body_rejected(ac):
+    import json
+    from app.security import sign
+    original = json.dumps(issue_payload()).encode()
+    tampered = original.replace(b"It crashes.", b"Delete everything.")
+    with patch("app.main.run_issue", new=AsyncMock()) as run:
+        r = await ac.post("/webhook/github", content=tampered, headers={
+            "X-GitHub-Event": "issues", "X-Hub-Signature-256": sign(SECRET, original)})
+    assert r.status_code == 401
+    run.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_webhook_ping(ac):
+    r = await post_webhook(ac, {"zen": "Keep it simple."}, event="ping")
     assert r.status_code == 200
-    assert r.json() == {"ok": True}
+    assert r.json()["status"] == "pong"
+
+
+# ---- Event filtering ----------------------------------------------------
+
+@pytest.mark.anyio
+async def test_webhook_non_issue_event_ignored(ac):
+    with patch("app.main.run_issue", new=AsyncMock()) as run:
+        r = await post_webhook(ac, {"action": "opened"}, event="pull_request")
+    assert r.status_code == 200
+    assert r.json()["status"] == "ignored"
+    run.assert_not_called()
 
 
 @pytest.mark.anyio
 async def test_webhook_issue_opened_triggers_fix(ac):
-    payload = {
-        "action": "opened",
-        "issue": {"number": 1, "title": "Fix bug", "body": "It crashes."},
-        "repository": {"full_name": "org/repo"},
-    }
-    with patch("app.main.fix_issue", new=AsyncMock()):
-        r = await ac.post(
-            "/webhook/github",
-            json=payload,
-            headers={"X-GitHub-Event": "issues"},
-        )
+    with patch("app.main.run_issue", new=AsyncMock()) as run:
+        r = await post_webhook(ac, issue_payload(number=1))
     assert r.status_code == 200
-    assert r.json() == {"ok": True}
+    assert r.json()["status"] == "accepted"
+    run.assert_awaited_once()
+    assert run.await_args.args[0] == REPO
 
 
 @pytest.mark.anyio
 async def test_webhook_issue_not_opened_ignored(ac):
-    payload = {
-        "action": "closed",
-        "issue": {"number": 1, "title": "Fix bug", "body": ""},
-        "repository": {"full_name": "org/repo"},
-    }
-    with patch("app.main.fix_issue", new=AsyncMock()) as mock_fix:
-        await ac.post(
-            "/webhook/github",
-            json=payload,
-            headers={"X-GitHub-Event": "issues"},
-        )
-        mock_fix.assert_not_called()
+    with patch("app.main.run_issue", new=AsyncMock()) as run:
+        await post_webhook(ac, issue_payload(action="closed"))
+    run.assert_not_called()
 
+
+@pytest.mark.anyio
+async def test_webhook_for_other_repo_ignored(ac):
+    with patch("app.main.run_issue", new=AsyncMock()) as run:
+        r = await post_webhook(ac, issue_payload(repo="attacker/any-repo"))
+    assert r.json()["status"] == "ignored"
+    run.assert_not_called()
+    assert (await ac.get("/tasks")).json() == []
+
+
+# ---- Manual trigger -----------------------------------------------------
 
 @pytest.mark.anyio
 async def test_trigger_fix_missing_repo(ac, monkeypatch):
@@ -87,12 +111,7 @@ async def test_trigger_fix_missing_repo(ac, monkeypatch):
 
 
 @pytest.mark.anyio
-async def test_trigger_fix_issue_not_found(ac, monkeypatch):
-    monkeypatch.setattr(main_module, "TARGET_REPO", "org/repo")
-    mock_response = MagicMock()
-    mock_response.status_code = 404
-    mock_response.raise_for_status = MagicMock()
-
-    with patch("httpx.AsyncClient.get", new=AsyncMock(return_value=mock_response)):
+async def test_trigger_fix_issue_not_found(ac):
+    with patch("app.main.request_with_retry", new=FakeAPIs(issue=None)):
         r = await ac.post("/fix/99")
     assert r.status_code == 404
